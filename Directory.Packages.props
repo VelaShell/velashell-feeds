@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- MongoDB。与插件市场同一套库,连接串指向同一个副本集(不同数据库)。 -->
-    <PackageVersion Include="MongoDB.Driver" Version="3.13.0" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- 管理后台的 OIDC 登录:授权码 + PKCE,与市场前端同一个认证服务。
