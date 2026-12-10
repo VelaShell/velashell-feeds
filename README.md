@@ -109,36 +109,30 @@ dotnet test  VelaShell.Feeds.slnx
 ```powershell
 cp .env.example .env
 # 填 IDENTITY_ISSUER / MONGO_ROOT_PASSWORD / FEEDS_CLIENT_SECRET / ADMIN_SUBJECT_0
-pwsh ./build/Publish-Image.ps1   # 出镜像 velashell/feeds:latest
-docker compose up -d
+# 从仓库根目录构建并启动;改了代码后重新执行。
+docker compose up -d --build feeds
 ```
 
-**本仓库没有 Dockerfile** —— 镜像由 .NET SDK 的容器发布直接产出
-(`dotnet publish -t:PublishContainer`),compose 只负责跑,不负责造
-(与 velashell-identity / velashell-markets 同一条路)。所以改了代码之后要
-**先重跑一遍发布脚本**,`docker compose up -d` 不会替你重新构建,`--build` 也没有意义。
+Dockerfile 使用多阶段构建,最终镜像以非 root 用户运行。`feeds` 服务默认使用
+`velashell/feeds:latest`,将宿主机的 `FEEDS_PORT`(默认 `7030`)映射到容器的 `8080`。
 
-镜像的名字、标签、基础镜像、非 root 用户与暴露端口全写在
-`src/VelaShell.Feeds.Api/VelaShell.Feeds.Api.csproj` 的「容器」段里,只有那一处。
-
-推到自建 Harbor:
+将同一镜像推到自建 Harbor(先创建 `velashell` 项目):
 
 ```powershell
 docker login harbor.easilynet.top
-pwsh ./build/Publish-Image.ps1 -Push          # → harbor.easilynet.top/velashell/feeds:latest
+docker tag velashell/feeds:latest harbor.easilynet.top/velashell/feeds:latest
+docker push harbor.easilynet.top/velashell/feeds:latest
 ```
 
-`-Registry` 默认就是 `harbor.easilynet.top`,推别处才需要传;**光有默认值不会推,
-必须给 `-Push`**。镜像名的第一段 `velashell` 是 Harbor 上的项目名,那个项目要先建好
-(Harbor 不会自动创建)。目标机上不重新构建,直接在 `.env` 里写
+目标机登录 Harbor 后不需要重新构建,只需在 `.env` 里写
 
 ```ini
 FEEDS_IMAGE=harbor.easilynet.top/velashell/feeds:latest
 ```
 
-再 `docker compose pull && docker compose up -d`。
+再运行 `docker compose pull feeds`,拉取成功后运行 `docker compose up -d --no-build feeds`。
 
-反代(Nginx / Caddy)把 `https://feeds.easilynet.top` 指到容器的 `7030`,并透传
+宿主机上的反代(Nginx / Caddy)把 `https://feeds.easilynet.top` 指到宿主机的 `FEEDS_PORT`(默认 `7030`),并透传
 `X-Forwarded-Proto` —— 容器里已开 `ASPNETCORE_FORWARDEDHEADERS_ENABLED`,
 不透传的话 OIDC 回跳会拼出 `http://` 的地址,登录会失败。
 

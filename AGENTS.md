@@ -13,7 +13,7 @@
 5. **不复用市场的 scope 与客户端**:feeds 用自己的 `velashell-feeds` scope 与 `velashell-feeds-admin` 客户端。
 6. **屏蔽 CVE 不等于删除**:采集是 upsert 且只更新会变的字段,`IsSuppressed` / `SuppressedReason` 不能被下一轮采集覆盖;改 `CveCollectionService.UpsertAsync` 别换成整文档替换。
 7. **CVE 有独立配额,手工条目不与它抢**(`FeedComposer`);选源看信号质量:KEV 直接放行,普通 CVE 按关键词加 CVSS 阈值收。
-8. **镜像由 SDK 直接产出,没有 Dockerfile**:改了代码要重跑 `build/Publish-Image.ps1`,`docker compose up -d` 只跑不造;镜像名保持两段式 `velashell/feeds`。
+8. **从仓库根目录用 API 的 Dockerfile 构建镜像**:改了代码要重新构建并启动 `feeds` 服务;镜像名保持两段式 `velashell/feeds`。
 9. **本仓库没有 CI**:提交前自己在本地跑 `dotnet build VelaShell.Feeds.slnx` 与 `dotnet test VelaShell.Feeds.slnx`。
 10. **密钥与连接串只放 `.env`(已被 .gitignore 忽略),要改默认值就改 `.env.example`**,不要把真实值提交进库。
 11. **`dev` 上没有未合并的 PR 时,一律直接在 `dev` 提交,并从 `dev` 创建 PR 合并到 `main`**,不要为此另开 `feat/xxx` / `fix/xxx` 分支;PR 描述写明主要改动,以及是否涉及文档(涉及则附文档链接)。
@@ -67,18 +67,14 @@ dotnet test  VelaShell.Feeds.slnx
 ```
 
 ```powershell
-pwsh ./build/Publish-Image.ps1   # 仓库里没有 Dockerfile,镜像是 SDK 直接出的
-docker compose up -d             # compose 只跑不造,`--build` 没有意义
+docker compose up -d --build feeds
 ```
 
 前置:velashell-identity 的认证服务与 velashell-markets 的 MongoDB 已经在跑 —— 本服务复用它们,
 自己不起数据库也不发令牌。完整说明见 [README.md](README.md)。
 
-改了代码不重跑发布脚本的话,`docker compose up -d` 起的还是旧镜像。
-镜像的一切(名字、标签、基础镜像、非 root 用户、暴露端口)只在
-`src/VelaShell.Feeds.Api/VelaShell.Feeds.Api.csproj` 的「容器」段里定义;
-`LocalRegistry` 留空会把镜像发去 WSL 的容器存储,`ContainerUser` 不写则镜像是 root 跑的。
-导出与推 Harbor:`-Archive` / `-Push`,见 `build/Publish-Image.ps1` 的帮助。
+构建上下文是仓库根目录,不是 Dockerfile 所在目录。基础镜像与非 root 用户由 Dockerfile 指定;
+端口映射由 Compose 的 `feeds` 服务配置(默认宿主机 `7030` → 容器 `8080`)。
 镜像名是 `velashell/feeds` —— 第一段是 Harbor 上的项目名(`harbor.easilynet.top/velashell`),
 认证、市场也在同一个项目里,所以不能改成单段名字。部署机用 `.env` 的 `FEEDS_IMAGE`
 指向远端镜像,不必改 compose。
